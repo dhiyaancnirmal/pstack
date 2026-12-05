@@ -19,7 +19,7 @@ Every candidate gets the same prompt, so the prompt is the contract.
 
 ## Phase B: Fan out
 
-Spawn all N candidates in parallel as BB threads via `bb thread spawn --provider <provider> --model <model> [--reasoning-effort <effort>] [--machine <host>]` (omit `--reasoning-effort` for providers like `acp-devin` that bake effort into the model ID). Use `dahj.cs.purdue.edu` / `soji.cs.purdue.edu` for isolated compute or `Macbook` / `doji` when local hardware/Helium/Executor is needed. Same-vendor arms may use native subagents when isolated. Pass each candidate the task, path to shared grounding, its own output path, and instructions to produce the artifact plus a short rationale naming considered/rejected alternatives. Await completion with `bb thread wait`.
+Spawn all N candidates in parallel as BB threads via `bb thread spawn --provider <provider> --model <model> [--reasoning-level <effort>] [--machine <host>]` (omit `--reasoning-level` for providers like `acp-devin` that bake effort into the model ID). Use `dahj.cs.purdue.edu` / `soji.cs.purdue.edu` for isolated compute or `Macbook` / `doji` when local hardware/Helium/Executor is needed. Same-vendor arms may use native subagents when isolated. Pass each candidate the task, path to shared grounding, its own output path, and instructions to produce the artifact plus a short rationale naming considered/rejected alternatives. Await completion with `bb thread wait`.
 
 If a candidate produces no output, proceed with N-1 and note the dropout.
 

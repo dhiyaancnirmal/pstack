@@ -24,7 +24,7 @@ Open a todolist with one entry per phase before launching anything.
 
 ## Phase B: Fan out
 
-Spawn all N workers in parallel as BB threads via `bb thread spawn --provider <provider> --model <model> [--reasoning-effort <effort>] [--machine <host>]` (omit `--reasoning-effort` for providers like `acp-devin`). Default ephemeral compute workers to `--machine dahj.cs.purdue.edu` or `--machine soji.cs.purdue.edu` (keep checkouts/scratch in `/dev/shm/dnirmal/`; never put credentials on Purdue machines). Route workers to `--machine Macbook` or `--machine doji` only when they need local GUI/Cua, Helium Browse, iPhone, or Executor access. Drain spawned threads with `bb thread wait`. Same-vendor read-only slices may use native subagents when isolation is not needed.
+Spawn all N workers in parallel as BB threads via `bb thread spawn --provider <provider> --model <model> [--reasoning-level <effort>] [--machine <host>]` (omit `--reasoning-level` for providers like `acp-devin`). Default ephemeral compute workers to `--machine dahj.cs.purdue.edu` or `--machine soji.cs.purdue.edu` (keep checkouts/scratch in `/dev/shm/dnirmal/`; never put credentials on Purdue machines). Route workers to `--machine Macbook` or `--machine doji` only when they need local GUI/Cua, Helium Browse, iPhone, or Executor access. Drain spawned threads with `bb thread wait`. Same-vendor read-only slices may use native subagents when isolation is not needed.
 
 Every brief stands alone. Include the goal, scope, exact slice or race arm, how to verify, and what to report. Reports use `PASS`, `ISSUES`, or `BLOCKED` with evidence. A worker that can prove a defect reports `ISSUES` and lists every issue it can prove, not only the first.
 

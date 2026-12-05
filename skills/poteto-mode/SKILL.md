@@ -88,10 +88,10 @@ Read the leaf skill in full for any principle you apply. Each entry names when i
 **Cross-vendor seats run as BB threads.** Native subagents (`Agent` in Claude Code, `invoke_subagent` in Antigravity, `spawn_agent` in Codex) stay within one vendor. Whenever a role or panel seat requires a different vendor (e.g., Claude spawning Codex Sol, Antigravity Neon, or Devin SWE-2.1) or an isolated worktree/machine, spawn it with:
 
 ```sh
-bb thread spawn --provider <provider> --model <model> [--reasoning-effort <effort>] [--machine <host>] ...
+bb thread spawn --provider <provider> --model <model> [--reasoning-level <effort>] [--machine <host>] ...
 ```
 
-Omit `--reasoning-effort` when the provider bakes effort into the model ID (such as `acp-devin`). Wait for child threads with `bb thread wait <thread-id>`. Same-vendor subagents may use the harness's native subagent tool when isolation is not needed.
+Omit `--reasoning-level` when the provider bakes effort into the model ID (such as `acp-devin`). Wait for child threads with `bb thread wait <thread-id>`. Same-vendor subagents may use the harness's native subagent tool when isolation is not needed.
 
 **Worker kickoffs:** Every spawned subagent or BB worker starts with:
 1. `Read <path>/worker.md before anything else.` (where `<path>` is this skill's directory),
