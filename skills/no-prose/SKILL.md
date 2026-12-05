@@ -12,7 +12,7 @@ Scope defaults to the repository root, or to the directories and files the calle
 
 ## 1. Inventory and classify
 
-List every unstructured agent-facing file in scope, including `AGENTS.md`, `CLAUDE.md`, your harness's rules and skills folders (`.cursor/rules/**` and `.cursor/skills/**` in Cursor, `.claude/rules/**` and `.claude/skills/**` in Claude Code, `.agents/skills/**` in Codex, OpenCode, and others), and architecture or spec docs. For multi-file audits, record each file's byte size and total bytes before and after edits. Classify each individual claim, not just whole files, into restates code or types, mechanically enforceable, or irreducible judgment call.
+List every unstructured agent-facing file in scope, including `AGENTS.md`, `CLAUDE.md`, `.bb/AGENTS.md`, `.bb/skills/**`, `~/.agents/skills/**`, `~/.claude/rules/**`, and architecture or spec docs. For multi-file audits, record each file's byte size and total bytes before and after edits. Classify each individual claim, not just whole files, into restates code or types, mechanically enforceable, or irreducible judgment call.
 
 ## 2. Enforce first and delete dead prose
 
@@ -35,7 +35,7 @@ Follow the [Eval playbook](../poteto-mode/playbooks/eval.md) of the **poteto-mod
    - Condition A has the full current instructions and skills.
    - Condition B has domain-only instructions.
    - Condition C has minimal root instructions only, with zero skills and zero extra docs.
-4. Audit every run's raw transcript for actual file opens and leaks. Distinguish files the agent actually opened from files merely sitting in the system prompt, and flag any cross-condition read of git history, sibling branches, or other runs.
+4. Audit every run's BB thread history (`bb thread log <thread-id> --all` / `bb thread log --self --all`) for actual file opens and leaks — never open raw provider session files on disk. Distinguish files the agent actually opened from files merely sitting in the system prompt, and flag any cross-condition read of git history, sibling branches, or other runs.
 5. Grade blinded diffs and built artifacts only. Strip branch names, commit SHAs, and agent notes before grading. Score with automated probe tests plus a separate judge model from another vendor, counterbalancing order for pairwise comparisons.
 
 ## 4. Report, prune by the rule, and encode failures

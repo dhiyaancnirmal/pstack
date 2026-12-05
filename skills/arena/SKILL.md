@@ -14,18 +14,18 @@ Every candidate gets the same prompt, so the prompt is the contract.
 
 1. State the artifact each candidate is producing.
 2. Derive the rubric, 3-6 concrete gradeable criteria for what success looks like on *this* task. It is the picker's tool in Phase D. Candidates only see the task.
-3. Pick the runners from the `arena runners` line in the pstack settings file (`~/.cursor/rules/pstack-models.mdc` in Cursor, `~/.claude/rules/pstack-models.md` in Claude Code, `~/.agents/pstack-models.md` in other harnesses), by default `claude-fable-5-2-high`, `claude-opus-5-5-high-fast`, and `gemini-4-neon-xhigh`. An `auto` or `inherit-parent` entry is the parent model, so omit `model` and spawn a general-purpose subagent (`generalPurpose` in Cursor). If your subagent tool rejects a slug, use the nearest valid slug of the same family from its error message or your harness's model list, or drop the seat, keep at least two runners, and say so. Families go by prefix, and the longest match wins: `claude-fable-*`, `claude-*`, and `gemini-*`, after dropping a leading `cursor-`. Any other slug's family is its text before the first hyphen. Spawn more for multiple design directions, and repeat one model when the work is generation-bound, not judgment-sensitive. Pick each subagent's reasoning level per the Subagents section of the **poteto-mode** skill.
-4. Give each candidate its own output location (a git worktree where possible, otherwise `/tmp/arena-<slug>/candidate-<n>/`), per the **separate-before-serializing-shared-state** principle skill.
+3. Pick the runners from the `arena runners` line in `~/.agents/pstack-models.md` (symlinked to `~/.claude/rules/pstack-models.md`). Entries are BB `<provider>:<model>:<effort>` tuples (for design/UI tasks, use Claude only per `~/.agents/pstack-models.md`). Repeat one model when the work is generation-bound rather than judgment-sensitive.
+4. Give each candidate its own isolated output location (a BB managed git worktree or `/tmp/arena-<slug>/candidate-<n>/`), per the **separate-before-serializing-shared-state** principle skill.
 
 ## Phase B: Fan out
 
-Spawn all N subagents in one message with `run_in_background: true`, each with the task, the path to the shared grounding, its own output path, and instructions to produce the artifact and a short rationale naming the alternatives it considered and what it rejected.
+Spawn all N candidates in parallel as BB threads via `bb thread spawn --provider <provider> --model <model> [--reasoning-effort <effort>] [--machine <host>]` (omit `--reasoning-effort` for providers like `acp-devin` that bake effort into the model ID). Use `dahj.cs.purdue.edu` / `soji.cs.purdue.edu` for isolated compute or `Macbook` / `doji` when local hardware/Helium/Executor is needed. Same-vendor arms may use native subagents when isolated. Pass each candidate the task, path to shared grounding, its own output path, and instructions to produce the artifact plus a short rationale naming considered/rejected alternatives. Await completion with `bb thread wait`.
 
 If a candidate produces no output, proceed with N-1 and note the dropout.
 
 ## Phase C: Cross-judge
 
-After all Phase B candidates complete, spawn one readonly judge from the `arena cross-judge pool` line in the pstack settings file (`~/.cursor/rules/pstack-models.mdc` in Cursor, `~/.claude/rules/pstack-models.md` in Claude Code, `~/.agents/pstack-models.md` in other harnesses), by default `claude-opus-5-5-high-fast`, `gemini-4-neon-xhigh`. The judge is never from the parent's vendor, and Fable counts as Claude for that check, so use the first entry from another vendor. An `auto` or `inherit-parent` entry is the parent model. If you do not know the parent's model, use the first real slug and say that the vendor check did not run. If your subagent tool rejects a slug, use the nearest valid slug of the same family from its error message or your harness's model list, then the next such entry, or skip the judge, and say so. While you read in Phase D, the judge scores each candidate, by path label, on each rubric criterion and recommends a base.
+After all Phase B candidates complete, spawn one judge from the `arena cross-judge pool` line in `~/.agents/pstack-models.md` via `bb thread spawn`. The judge is never from the parent's vendor, so pick the first entry from a different provider/vendor than the parent thread. While you read in Phase D, the judge scores each candidate by path label on each rubric criterion and recommends a base.
 
 ## Phase D: Pick a base
 
