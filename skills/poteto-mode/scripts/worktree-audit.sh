@@ -54,11 +54,15 @@ else
 	fmt_day() { date -r "$1" '+%Y-%m-%d'; }
 fi
 
-# PR state by branch and BB thread metadata, fetched once. Empty arrays when
-# the corresponding CLI or jq is unavailable.
+# PR state by branch and BB thread metadata, fetched once. When BB thread
+# history cannot be read completely, warn and keep merged worktrees in `review`
+# instead of `safe`.
 prs=$(mktemp)
 threads=$(mktemp)
-trap 'rm -f "$prs" "$threads"' EXIT
+thread_pages=$(mktemp)
+page=$(mktemp)
+trap 'rm -f "$prs" "$threads" "$thread_pages" "$page"' EXIT
+threads_complete=no
 if command -v jq >/dev/null 2>&1; then
 	if command -v origin >/dev/null 2>&1 \
 		&& raw=$(origin pr list --author "@me" --state all --limit 1000 \
@@ -69,10 +73,42 @@ if command -v jq >/dev/null 2>&1; then
 			--json number,state,headRefName 2>/dev/null); then
 		printf '%s' "$raw" | jq '[.[] | {number, state: (.state | ascii_downcase), head: .headRefName}]' > "$prs" 2>/dev/null
 	fi
-	if command -v bb >/dev/null 2>&1 \
-		&& raw=$(bb thread list --include-archived --include-hidden --limit 1000 --json 2>/dev/null); then
-		printf '%s' "$raw" | jq 'if type == "array" then . else [] end' > "$threads" 2>/dev/null
+	if command -v bb >/dev/null 2>&1; then
+		offset=0
+		page_size=1000
+		while :; do
+			if ! bb thread list --include-archived --include-hidden --limit "$page_size" --offset "$offset" --json >"$page" 2>/dev/null; then
+				echo "warn: bb thread list failed at offset $offset; thread recency incomplete — holding merged worktrees in review" >&2
+				break
+			fi
+			if ! jq -e 'type == "array"' "$page" >/dev/null 2>&1; then
+				echo "warn: bb thread list returned non-array JSON at offset $offset; thread recency incomplete — holding merged worktrees in review" >&2
+				break
+			fi
+			jq -c '.[] | {environmentPath, updatedAt, archivedAt, pinnedAt}' "$page" >> "$thread_pages" 2>/dev/null || {
+				echo "warn: failed to parse bb thread list page at offset $offset; holding merged worktrees in review" >&2
+				break
+			}
+			count=$(jq 'length' "$page" 2>/dev/null || echo "")
+			if [ -z "$count" ] || ! [ "$count" -ge 0 ] 2>/dev/null; then
+				echo "warn: failed to read bb thread list page size at offset $offset; holding merged worktrees in review" >&2
+				break
+			fi
+			if [ "$count" -lt "$page_size" ]; then
+				threads_complete=yes
+				break
+			fi
+			offset=$((offset + page_size))
+		done
+		jq -s '.' "$thread_pages" > "$threads" 2>/dev/null || {
+			threads_complete=no
+			echo "warn: failed to merge bb thread list pages; holding merged worktrees in review" >&2
+		}
+	else
+		echo "warn: bb CLI not found; thread recency unavailable — holding merged worktrees in review" >&2
 	fi
+else
+	echo "warn: jq not found; PR and BB thread checks skipped — holding merged worktrees in review" >&2
 fi
 [ -s "$prs" ] || echo "[]" > "$prs"
 [ -s "$threads" ] || echo "[]" > "$threads"
@@ -141,12 +177,15 @@ git worktree list --porcelain | awk '/^worktree /{print $2}' | while read -r wt;
 			fi
 		fi
 	fi
+	if [ "$threads_complete" != "yes" ] && [ "$last" = "-" ]; then
+		last="?"
+	fi
 	recent=$( { [ "$pinned" = "yes" ] || { [ "$last_ts" -gt 0 ] 2>/dev/null && [ $(( (now - last_ts) / 86400 )) -le 4 ]; }; } && echo yes || echo no)
 
 	case "$dirty" in wip:*) bucket=hold-wip ;; *)
 		case "$pr" in */open|*/draft) bucket=hold-open-pr ;; *)
 			if [ "$recent" = yes ]; then bucket=verify-recent-chat
-			elif [ "$merged" = YES ] || [ "$pr" != "-" ]; then bucket=safe
+			elif [ "$threads_complete" = yes ] && { [ "$merged" = YES ] || [ "$pr" != "-" ]; }; then bucket=safe
 			else bucket=review; fi ;;
 		esac ;;
 	esac

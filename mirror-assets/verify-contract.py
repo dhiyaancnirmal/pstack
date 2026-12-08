@@ -388,7 +388,7 @@ def extract_bb_snippets_from_shell(text: str) -> list[tuple[int, str, bool]]:
         for cand in candidates:
             for part in split_shell_commands(cand):
                 part = re.sub(r"^(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)+", "", part).strip()
-                part = re.sub(r"^(?:if|elif|then|else|do|!)\s+", "", part).strip()
+                part = re.sub(r"^(?:(?:if|elif|then|else|do|!)\s+)+", "", part).strip()
                 if re.match(r"^bb\s+[a-z-]", part) and part not in seen:
                     seen.add(part)
                     out.append((buf_line, part, True))
@@ -638,8 +638,11 @@ def validate_bb_snippet(
                 cmd_str = " ".join(("bb", *leaf_key))
                 missing = " ".join(leaf_spec.required_positionals[len(positionals) :])
                 add_err(f"`{cmd_str}` requires positional argument `{missing}` in `{snippet}`")
-            if leaf_key == ("thread", "spawn") and "--prompt" not in used_set and "--prompt-file" not in used_set:
-                add_err(f"`bb thread spawn` requires `--prompt` or `--prompt-file` in `{snippet}`")
+            if leaf_key == ("thread", "spawn"):
+                if "--prompt" not in used_set and "--prompt-file" not in used_set:
+                    add_err(f"`bb thread spawn` requires `--prompt` or `--prompt-file` in `{snippet}`")
+                if "--project" not in used_set:
+                    add_err(f"`bb thread spawn` requires `--project` in `{snippet}`")
 
     return findings
 
@@ -1013,6 +1016,24 @@ def check_bb_contracts(
     return findings, checked
 
 
+def collect_repo_bb_token_lists(root: pathlib.Path) -> list[list[str]]:
+    """Collect tokenized `bb ...` invocation variants across all tracked repo docs/scripts."""
+    token_lists: list[list[str]] = []
+    for path in iter_bb_files(root):
+        txt = path.read_text(encoding="utf-8", errors="replace")
+        snippets = (
+            extract_bb_snippets_from_shell(txt)
+            if path.suffix.lower() == ".sh"
+            else extract_bb_snippets_from_markdown(txt)
+        )
+        for _, snippet, _ in snippets:
+            for variant in expand_optional_branches(snippet):
+                tokens = tokenize_invocation(variant)
+                if len(tokens) >= 2 and tokens[0] == "bb":
+                    token_lists.append(tokens[1:])
+    return token_lists
+
+
 def update_snapshots(root: pathlib.Path, snap_dir: pathlib.Path) -> int:
     if not shutil.which("bb"):
         sys.exit("`bb` CLI not found on PATH; cannot update snapshots.")
@@ -1020,26 +1041,81 @@ def update_snapshots(root: pathlib.Path, snap_dir: pathlib.Path) -> int:
     bb_version = ver_proc.stdout.strip() if ver_proc.returncode == 0 else "unknown"
 
     snap_dir.mkdir(parents=True, exist_ok=True)
-    targets = set(BASE_SNAPSHOT_COMMANDS)
+    seed_targets = set(BASE_SNAPSHOT_COMMANDS)
     for existing in snap_dir.glob("*.txt"):
         stem = existing.stem
         if stem == "bb":
-            targets.add(())
+            seed_targets.add(())
         elif stem.startswith("bb_"):
-            targets.add(tuple(stem[3:].split("_")))
+            seed_targets.add(tuple(stem[3:].split("_")))
 
-    ordered = sorted(targets)
-    with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
-        results = dict(zip(ordered, pool.map(run_bb_help, ordered)))
+    repo_token_lists = collect_repo_bb_token_lists(root)
+    specs: dict[tuple[str, ...], CommandSpec] = {}
+    results: dict[tuple[str, ...], str] = {}
+    failed_probes: set[tuple[str, ...]] = set()
+
+    def fetch_batch(paths: list[tuple[str, ...]], required: bool) -> None:
+        if not paths:
+            return
+        with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
+            futs = {p: pool.submit(run_bb_help, p) for p in paths}
+            for p in paths:
+                try:
+                    text = futs[p].result()
+                except RuntimeError as exc:
+                    if required:
+                        raise
+                    failed_probes.add(p)
+                    cmd_str = " ".join(("bb", *p))
+                    print(f"warn: skipped unresolvable command `{cmd_str}`: {exc}", file=sys.stderr)
+                    continue
+                results[p] = text
+                specs[p] = parse_help_text(p, text)
+
+    fetch_batch(sorted(seed_targets), required=True)
+
+    # Iteratively resolve any newly referenced subcommands or top-level plugin commands.
+    for _ in range(8):
+        known_new: set[tuple[str, ...]] = set()
+        plugin_probes: set[tuple[str, ...]] = set()
+        for rest in repo_token_lists:
+            cmd_path: list[str] = []
+            for tok in rest:
+                if tok.startswith("-") or tok.startswith("<") or tok.startswith("$") or tok == "...":
+                    break
+                cur_key = tuple(cmd_path)
+                cur_spec = specs.get(cur_key)
+                if cur_spec is None:
+                    break
+                if tok in cur_spec.subcommands:
+                    nxt_key = (*cmd_path, cur_spec.subcommands[tok])
+                    cmd_path.append(cur_spec.subcommands[tok])
+                    if nxt_key not in specs and nxt_key not in failed_probes:
+                        known_new.add(nxt_key)
+                    continue
+                if cur_key == () and re.fullmatch(r"[a-z][a-z0-9-]*", tok):
+                    probe = (tok,)
+                    if probe in specs:
+                        cmd_path.append(tok)
+                        continue
+                    if probe not in failed_probes:
+                        plugin_probes.add(probe)
+                break
+        if not known_new and not plugin_probes:
+            break
+        fetch_batch(sorted(known_new), required=True)
+        fetch_batch(sorted(plugin_probes), required=False)
+
+    ordered = sorted(results)
     for cmd_path in ordered:
         (snap_dir / snapshot_filename(cmd_path)).write_text(results[cmd_path], encoding="utf-8")
 
     meta = {
         "bb_version": bb_version,
-        "commands": [" ".join(("bb", *p)) for p in sorted(targets)],
+        "commands": [" ".join(("bb", *p)) for p in ordered],
     }
     (snap_dir / "manifest.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
-    print(f"Updated {len(targets)} BB CLI help snapshots (bb {bb_version}) in {snap_dir}.")
+    print(f"Updated {len(ordered)} BB CLI help snapshots (bb {bb_version}) in {snap_dir}.")
     return 0
 
 

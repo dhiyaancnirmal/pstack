@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import pathlib
 import shutil
@@ -105,11 +106,23 @@ class TestBBCliValidation(unittest.TestCase):
             root = pathlib.Path(tmp)
             seed_minimal_repo(
                 root,
-                "Run `bb thread spawn --provider codex --model m --reasoning-effort high --prompt hi`.\n",
+                "Run `bb thread spawn --project proj_1 --provider codex --model m --reasoning-effort high --prompt hi`.\n",
             )
             proc = run_verifier(root)
             self.assertEqual(proc.returncode, 1)
             self.assertIn("invalid flag `--reasoning-effort`", proc.stdout)
+            self.assertNotIn("requires `--project`", proc.stdout)
+
+    def test_rejects_thread_spawn_missing_project(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            seed_minimal_repo(
+                root,
+                "Run `bb thread spawn --provider codex --model m --prompt hi`.\n",
+            )
+            proc = run_verifier(root)
+            self.assertEqual(proc.returncode, 1)
+            self.assertIn("`bb thread spawn` requires `--project`", proc.stdout)
 
     def test_rejects_unknown_subcommand_and_plugin_typo(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -133,7 +146,7 @@ class TestBBCliValidation(unittest.TestCase):
             root = pathlib.Path(tmp)
             seed_minimal_repo(
                 root,
-                "Run `bb thread spawn --provider --model m --prompt hi` and `bb thread wait --timeout 30s`.\n",
+                "Run `bb thread spawn --project proj_1 --provider --model m --prompt hi` and `bb thread wait --timeout 30s`.\n",
             )
             proc = run_verifier(root)
             self.assertEqual(proc.returncode, 1)
@@ -164,6 +177,69 @@ class TestBBCliValidation(unittest.TestCase):
             proc = run_verifier(root)
             self.assertEqual(proc.returncode, 1)
             self.assertIn("no help snapshot for `bb automation list`", proc.stdout)
+
+    def test_update_snapshots_discovers_newly_referenced_subcommand(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = pathlib.Path(tmp)
+            root = base / "repo"
+            snaps = base / "snaps"
+            stub_bin = base / "bin"
+            stub_bin.mkdir()
+            seed_minimal_repo(root, "Run `bb automation list --json` and `bb tasks show BOT-87`.\n")
+
+            bb_stub = stub_bin / "bb"
+            bb_stub.write_text(
+                f"#!{sys.executable}\n"
+                "import pathlib, sys\n"
+                f"SRC = pathlib.Path({str(SNAPSHOTS_DIR)!r})\n"
+                "args = sys.argv[1:]\n"
+                "if args == ['--version']:\n"
+                "    print('0.51.0-test')\n"
+                "    raise SystemExit(0)\n"
+                "if args and args[-1] == '--help':\n"
+                "    cmd = tuple(args[:-1])\n"
+                "    extra = {\n"
+                "        ('automation', 'list'): 'Usage: bb automation list [options]\\n\\nOptions:\\n  --json  JSON output\\n  -h, --help  help\\n',\n"
+                "        ('tasks',): 'Usage: bb tasks <command>\\n\\nCommands:\\n  bb tasks show  Show task\\n',\n"
+                "        ('tasks', 'show'): 'Usage: bb tasks show [options] <key>\\n\\nOptions:\\n  -h, --help  help\\n',\n"
+                "    }\n"
+                "    if cmd in extra:\n"
+                "        sys.stdout.write(extra[cmd])\n"
+                "        raise SystemExit(0)\n"
+                "    fname = 'bb.txt' if not cmd else 'bb_' + '_'.join(cmd) + '.txt'\n"
+                "    p = SRC / fname\n"
+                "    if p.is_file():\n"
+                "        sys.stdout.write(p.read_text(encoding='utf-8'))\n"
+                "        raise SystemExit(0)\n"
+                "sys.stderr.write(f'error: unknown command {args!r}\\n')\n"
+                "raise SystemExit(1)\n",
+                encoding="utf-8",
+            )
+            bb_stub.chmod(bb_stub.stat().st_mode | stat.S_IXUSR)
+            env = dict(os.environ, PATH=f"{stub_bin}:{os.environ.get('PATH', '')}")
+
+            upd = subprocess.run(
+                [sys.executable, str(VERIFY_SCRIPT), "--root", str(root), "--snapshots", str(snaps), "--update-snapshots"],
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+            self.assertEqual(upd.returncode, 0, msg=upd.stdout + upd.stderr)
+            self.assertTrue((snaps / "bb_automation_list.txt").is_file())
+            self.assertTrue((snaps / "bb_tasks.txt").is_file())
+            self.assertTrue((snaps / "bb_tasks_show.txt").is_file())
+            manifest = json.loads((snaps / "manifest.json").read_text(encoding="utf-8"))
+            self.assertIn("bb automation list", manifest["commands"])
+            self.assertIn("bb tasks show", manifest["commands"])
+
+            check = subprocess.run(
+                [sys.executable, str(VERIFY_SCRIPT), "--root", str(root), "--snapshots", str(snaps)],
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+            self.assertEqual(check.returncode, 0, msg=check.stdout + check.stderr)
 
 
 class TestDriftAndSyncChecks(unittest.TestCase):
@@ -234,30 +310,8 @@ class TestWorktreeAuditScript(unittest.TestCase):
             self.skipTest("jq or git not installed")
         with tempfile.TemporaryDirectory() as tmp:
             base = pathlib.Path(tmp).resolve()
-            origin = base / "origin.git"
-            repo = base / "repo"
-            wt_recent = base / "wt-recent"
-            wt_old = base / "wt-old"
-            stub_bin = base / "bin"
-            stub_bin.mkdir()
-
-            env = dict(
-                os.environ,
-                GIT_AUTHOR_NAME="Test",
-                GIT_AUTHOR_EMAIL="test@example.com",
-                GIT_COMMITTER_NAME="Test",
-                GIT_COMMITTER_EMAIL="test@example.com",
-                PATH=f"{stub_bin}:{os.environ.get('PATH', '')}",
-            )
-            subprocess.run(["git", "init", "--bare", str(origin)], check=True, capture_output=True)
-            subprocess.run(["git", "clone", str(origin), str(repo)], check=True, capture_output=True)
-            subprocess.run(["git", "-C", str(repo), "checkout", "-b", "main"], check=True, capture_output=True)
-            (repo / "README.md").write_text("hi\n", encoding="utf-8")
-            subprocess.run(["git", "-C", str(repo), "add", "README.md"], check=True, capture_output=True, env=env)
-            subprocess.run(["git", "-C", str(repo), "commit", "-m", "init"], check=True, capture_output=True, env=env)
-            subprocess.run(["git", "-C", str(repo), "push", "-u", "origin", "main"], check=True, capture_output=True, env=env)
-            subprocess.run(["git", "-C", str(repo), "worktree", "add", "-b", "br-recent", str(wt_recent)], check=True, capture_output=True, env=env)
-            subprocess.run(["git", "-C", str(repo), "worktree", "add", "-b", "br-old", str(wt_old)], check=True, capture_output=True, env=env)
+            repo, wts, stub_bin, env = self._init_audit_repo(base, ["wt-recent", "wt-old"])
+            wt_recent, wt_old = wts["wt-recent"], wts["wt-old"]
 
             now_ms = int(time.time() * 1000)
             old_ms = now_ms - 30 * 86400 * 1000
@@ -276,13 +330,117 @@ class TestWorktreeAuditScript(unittest.TestCase):
             )
             bb_stub.chmod(bb_stub.stat().st_mode | stat.S_IXUSR)
 
-            # Stub gh/origin so the test never hits GitHub network.
-            gh_stub = stub_bin / "gh"
-            gh_stub.write_text("#!/usr/bin/env bash\necho '[]'\n", encoding="utf-8")
-            gh_stub.chmod(gh_stub.stat().st_mode | stat.S_IXUSR)
-            origin_stub = stub_bin / "origin"
-            origin_stub.write_text("#!/usr/bin/env bash\nexit 1\n", encoding="utf-8")
-            origin_stub.chmod(origin_stub.stat().st_mode | stat.S_IXUSR)
+            proc = subprocess.run(
+                ["bash", str(WORKTREE_AUDIT_SCRIPT), "-b", "origin/main", str(repo)],
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+            self.assertEqual(proc.returncode, 0, msg=proc.stdout + proc.stderr)
+            rows = self._parse_audit_rows(proc.stdout)
+            self.assertEqual(rows[str(wt_recent)][7], "verify-recent-chat")
+            self.assertEqual(rows[str(wt_old)][7], "safe")
+
+    def _init_audit_repo(self, base: pathlib.Path, worktrees: list[str]) -> tuple[pathlib.Path, dict[str, pathlib.Path], pathlib.Path, dict[str, str]]:
+        origin = base / "origin.git"
+        repo = base / "repo"
+        stub_bin = base / "bin"
+        stub_bin.mkdir()
+        env = dict(
+            os.environ,
+            GIT_AUTHOR_NAME="Test",
+            GIT_AUTHOR_EMAIL="test@example.com",
+            GIT_COMMITTER_NAME="Test",
+            GIT_COMMITTER_EMAIL="test@example.com",
+            PATH=f"{stub_bin}:{os.environ.get('PATH', '')}",
+        )
+        subprocess.run(["git", "init", "--bare", str(origin)], check=True, capture_output=True)
+        subprocess.run(["git", "clone", str(origin), str(repo)], check=True, capture_output=True)
+        subprocess.run(["git", "-C", str(repo), "checkout", "-b", "main"], check=True, capture_output=True)
+        (repo / "README.md").write_text("hi\n", encoding="utf-8")
+        subprocess.run(["git", "-C", str(repo), "add", "README.md"], check=True, capture_output=True, env=env)
+        subprocess.run(["git", "-C", str(repo), "commit", "-m", "init"], check=True, capture_output=True, env=env)
+        subprocess.run(["git", "-C", str(repo), "push", "-u", "origin", "main"], check=True, capture_output=True, env=env)
+        wt_paths: dict[str, pathlib.Path] = {}
+        for name in worktrees:
+            p = base / name
+            subprocess.run(["git", "-C", str(repo), "worktree", "add", "-b", f"br-{name}", str(p)], check=True, capture_output=True, env=env)
+            wt_paths[name] = p
+        gh_stub = stub_bin / "gh"
+        gh_stub.write_text("#!/usr/bin/env bash\necho '[]'\n", encoding="utf-8")
+        gh_stub.chmod(gh_stub.stat().st_mode | stat.S_IXUSR)
+        origin_stub = stub_bin / "origin"
+        origin_stub.write_text("#!/usr/bin/env bash\nexit 1\n", encoding="utf-8")
+        origin_stub.chmod(origin_stub.stat().st_mode | stat.S_IXUSR)
+        return repo, wt_paths, stub_bin, env
+
+    def _parse_audit_rows(self, stdout: str) -> dict[str, list[str]]:
+        rows: dict[str, list[str]] = {}
+        for line in stdout.splitlines():
+            if line.startswith("#") or line.startswith("SIZE\t") or not line.strip():
+                continue
+            cols = line.split("\t")
+            rows[cols[-1]] = cols
+        return rows
+
+    def test_worktree_audit_paginates_past_1000_threads_across_projects(self) -> None:
+        if not shutil.which("jq") or not shutil.which("git"):
+            self.skipTest("jq or git not installed")
+        with tempfile.TemporaryDirectory() as tmp:
+            base = pathlib.Path(tmp).resolve()
+            repo, wts, stub_bin, env = self._init_audit_repo(base, ["wt-proj2-active", "wt-proj3-pinned", "wt-unused"])
+            now_ms = int(time.time() * 1000)
+            old_ms = now_ms - 60 * 86400 * 1000
+            dataset = base / "threads.json"
+            records = [
+                {
+                    "id": f"thr_p1_{i}",
+                    "projectId": "proj_first",
+                    "environmentPath": f"/tmp/other/{i}",
+                    "updatedAt": old_ms,
+                    "archivedAt": old_ms,
+                    "pinnedAt": None,
+                }
+                for i in range(1250)
+            ]
+            # Place other projects strictly at offset >= 1000 (matching live bb projectId grouping).
+            records.append(
+                {
+                    "id": "thr_p2_active",
+                    "projectId": "proj_second",
+                    "environmentPath": str(wts["wt-proj2-active"]),
+                    "updatedAt": now_ms,
+                    "archivedAt": None,
+                    "pinnedAt": None,
+                }
+            )
+            records.append(
+                {
+                    "id": "thr_p3_pinned",
+                    "projectId": "proj_third",
+                    "environmentPath": str(wts["wt-proj3-pinned"]),
+                    "updatedAt": old_ms,
+                    "archivedAt": None,
+                    "pinnedAt": old_ms,
+                }
+            )
+            dataset.write_text(json.dumps(records), encoding="utf-8")
+
+            bb_stub = stub_bin / "bb"
+            bb_stub.write_text(
+                f"#!{sys.executable}\n"
+                "import json, pathlib, sys\n"
+                f"ROWS = json.loads(pathlib.Path({str(dataset)!r}).read_text(encoding='utf-8'))\n"
+                "args = sys.argv[1:]\n"
+                "if args[:2] != ['thread', 'list']:\n"
+                "    raise SystemExit(1)\n"
+                "limit = int(args[args.index('--limit') + 1]) if '--limit' in args else 200\n"
+                "offset = int(args[args.index('--offset') + 1]) if '--offset' in args else 0\n"
+                "print(json.dumps(ROWS[offset:offset + limit]))\n",
+                encoding="utf-8",
+            )
+            bb_stub.chmod(bb_stub.stat().st_mode | stat.S_IXUSR)
 
             proc = subprocess.run(
                 ["bash", str(WORKTREE_AUDIT_SCRIPT), "-b", "origin/main", str(repo)],
@@ -292,14 +450,33 @@ class TestWorktreeAuditScript(unittest.TestCase):
                 timeout=30,
             )
             self.assertEqual(proc.returncode, 0, msg=proc.stdout + proc.stderr)
-            rows = {}
-            for line in proc.stdout.splitlines():
-                if line.startswith("#") or line.startswith("SIZE\t") or not line.strip():
-                    continue
-                cols = line.split("\t")
-                rows[cols[-1]] = cols
-            self.assertEqual(rows[str(wt_recent)][7], "verify-recent-chat")
-            self.assertEqual(rows[str(wt_old)][7], "safe")
+            rows = self._parse_audit_rows(proc.stdout)
+            self.assertEqual(rows[str(wts["wt-proj2-active"])][7], "verify-recent-chat")
+            self.assertEqual(rows[str(wts["wt-proj3-pinned"])][7], "verify-recent-chat")
+            self.assertEqual(rows[str(wts["wt-unused"])][7], "safe")
+
+    def test_worktree_audit_warns_and_holds_review_when_bb_fails(self) -> None:
+        if not shutil.which("jq") or not shutil.which("git"):
+            self.skipTest("jq or git not installed")
+        with tempfile.TemporaryDirectory() as tmp:
+            base = pathlib.Path(tmp).resolve()
+            repo, wts, stub_bin, env = self._init_audit_repo(base, ["wt-merged"])
+            bb_stub = stub_bin / "bb"
+            bb_stub.write_text("#!/usr/bin/env bash\necho 'server unreachable' >&2\nexit 1\n", encoding="utf-8")
+            bb_stub.chmod(bb_stub.stat().st_mode | stat.S_IXUSR)
+
+            proc = subprocess.run(
+                ["bash", str(WORKTREE_AUDIT_SCRIPT), "-b", "origin/main", str(repo)],
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+            self.assertEqual(proc.returncode, 0, msg=proc.stdout + proc.stderr)
+            self.assertIn("warn: bb thread list failed at offset 0", proc.stderr)
+            rows = self._parse_audit_rows(proc.stdout)
+            self.assertEqual(rows[str(wts["wt-merged"])][6], "?")
+            self.assertEqual(rows[str(wts["wt-merged"])][7], "review")
 
 
 if __name__ == "__main__":
