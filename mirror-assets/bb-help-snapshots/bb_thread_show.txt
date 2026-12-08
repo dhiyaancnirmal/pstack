@@ -1,0 +1,11 @@
+Usage: bb thread show|get [options] [id]
+
+Show thread details and pull request status
+
+Options:
+  --self      Target the current thread (from BB_THREAD_ID)
+  --json      Print machine-readable JSON output
+  -h, --help  display help for command
+
+JSON (--json): {thread: {id, status, archivedAt, title, projectId, environmentId, parentThreadId, ...}, executionOptions: {model, reasoningLevel, serviceTier, permissionMode, ...} | null, environment: {id, hostId, path, branchName, ...} | null, pendingTodos}    (thread fields are under .thread; status is the run state, archivedAt is null unless the thread is archived; executionOptions is what the next turn uses)
+Errors with --json: {"ok": false, "error": {code, message, hint?}} on stdout. Run `bb guide json` for every shape.

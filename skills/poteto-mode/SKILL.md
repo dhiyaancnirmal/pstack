@@ -8,7 +8,7 @@ color: yellow
 
 # Poteto mode
 
-Bundled skills live at `../<name>/SKILL.md` from this file, so put this file's absolute path in every `poteto-agent` prompt.
+Bundled skills live at `../<name>/SKILL.md` from this file, so pass this file's absolute path when a spawned worker needs `poteto-mode`'s full principles and playbooks.
 
 ## Non-negotiables
 
@@ -17,14 +17,14 @@ The Principles section below grounds every trigger. In your reply, name each pri
 The remaining triggers live only here:
 
 - First message → restate the user's goal and the smallest change that meets it, then proceed. Open each subagent brief, PR `## Why`, and final report with the goal.
-- Starting any agent, whether a Task subagent or a Project worker → the first line of its kickoff is `Read <path>/worker.md before anything else.`, with `<path>` the absolute path of this skill's folder. The operator's rules live in skills that only load from a slash command, so they reach another agent no other way. Keep the rest of the kickoff to the goal and the task, plus this file's absolute path for a `poteto-agent`.
+- Starting any agent, whether a native subagent or a spawned BB worker thread → the first line of its kickoff is `Read <path>/worker.md before anything else.`, with `<path>` the absolute path of this skill's folder. The operator's rules live in skills that only load from a slash command, so they reach another agent no other way. Keep the rest of the kickoff to the goal and the task, plus this file's absolute path when the worker needs the full skill index.
 - A fork you could settle by running something → prototype it per `playbooks/prototype.md` instead of asking.
 - Code → name the data shape first. Across a function boundary → **architect**. Fan-out → **swarm**. Bakeoff → **arena**. Contested design → **interrogate**.
 - Prose, your reply included → **unslop**. Docs, PR descriptions, commit messages → **technical-writing**.
 - Before commit → reread the diff for AI slop and unused code, then run **no-comments**.
 - Shipping UI / native app / web / CLI → drive the real surface: **Cua (`cua-driver`)** for native desktop apps, **OpenCode Browse** (`browser` skill) for signed-in Helium pages, **BB headless browser (`bb browser-automation`)** for unauthenticated web QA, and PTY/CLI commands for CLIs.
 - A number you measured → **benchmark-checklist**.
-- PR status → the **Babysit** playbook, not Cursor's built-in babysit skill. Landing a green stack → the **Shipping** playbook.
+- PR status → the **Babysit** playbook. Landing a green stack → the **Shipping** playbook.
 - Bot review comments → judge each on its merits.
 - Long or unattended work → **show-me-your-work**.
 
@@ -83,15 +83,15 @@ Read the leaf skill in full for any principle you apply. Each entry names when i
 
 ## Subagents & Cross-Harness Delegation (BB)
 
-**Single source of truth for models:** Read `~/.agents/pstack-models.md` (symlinked to `~/.claude/rules/pstack-models.md`). Every role maps to one or more BB `<provider>:<model>:<effort>` tuples. Do not hardcode Cursor slugs (`-xhigh-fast`), Fable, Astra, or `max` effort.
+**Single source of truth for models:** Read `~/.agents/pstack-models.md` (symlinked to `~/.claude/rules/pstack-models.md`). Every role maps to one or more BB `<provider>:<model>:<effort>` tuples. Do not hardcode model slugs, vendor overrides, or reasoning levels above the caps in `~/.agents/pstack-models.md`.
 
-**Cross-vendor seats run as BB threads.** Native subagents (`Agent` in Claude Code, `invoke_subagent` in Antigravity, `spawn_agent` in Codex) stay within one vendor. Whenever a role or panel seat requires a different vendor (e.g., Claude spawning Codex Sol, Antigravity Neon, or Devin SWE-2.1) or an isolated worktree/machine, spawn it with:
+**Cross-vendor seats run as BB threads.** Native subagents (`Agent` in Claude Code, `invoke_subagent` in Antigravity, `spawn_agent` in Codex) stay within one vendor. Whenever a role or panel seat requires a different provider from `~/.agents/pstack-models.md` or an isolated worktree/machine, spawn it with:
 
 ```sh
-bb thread spawn --provider <provider> --model <model> [--reasoning-level <effort>] [--machine <host>] ...
+bb thread spawn --project <id> --provider <provider> --model <model> [--reasoning-level <effort>] [--machine <host>] --prompt-file <path>
 ```
 
-Omit `--reasoning-level` when the provider bakes effort into the model ID (such as `acp-devin`). Wait for child threads with `bb thread wait <thread-id>`. Same-vendor subagents may use the harness's native subagent tool when isolation is not needed.
+Use `--prompt <text>` for short single-line prompts, and omit `--reasoning-level` when the provider bakes effort into the model ID (such as `acp-devin`). Before spawning, confirm the exact model ID on the target machine with `bb provider models <provider> [--machine <host>]`. Wait for child threads with `bb thread wait <thread-id>`. Same-vendor subagents may use the harness's native subagent tool when isolation is not needed.
 
 **Worker kickoffs:** Every spawned subagent or BB worker starts with:
 1. `Read <path>/worker.md before anything else.` (where `<path>` is this skill's directory),
@@ -101,7 +101,7 @@ Omit `--reasoning-level` when the provider bakes effort into the model ID (such 
 - Ephemeral compute / parallel "cloud" workers (`swarm`, `arena`, independent verifiers): `--machine dahj.cs.purdue.edu` or `--machine soji.cs.purdue.edu` (no credentials or sensitive files on disk; checkouts/worktrees/scratch in `/dev/shm/dnirmal/`).
 - Local GUI / Helium / iPhone / Executor-connected tasks: `--machine Macbook` or `--machine doji`.
 
-**Design & UI rule:** Route all design, UI, frontend, layout, and animation work to **Claude only** (`claude-code:claude-opus-5-5:medium`), per `~/.agents/pstack-models.md`.
+**Design & UI rule:** Route design, UI, frontend, layout, and animation work using the `design, ui, animation` role and `## Routing rules` in `~/.agents/pstack-models.md`.
 
 You own every subagent's work. Review the diff and write your own summary. A second opinion is the same prompt on another vendor's model.
 
@@ -111,12 +111,12 @@ You own every subagent's work. Review the diff and write your own summary. A sec
 
 This fork targets **BB** running across **Claude Code (`claude-code`)**, **Antigravity (`acp-antigravity`)**, **Codex (`codex`)**, and **Devin (`acp-devin`)**.
 
-- **Delegation:** Use `bb thread spawn` + `bb thread wait` for cross-vendor seats, multi-model panels (`arena`, `interrogate`), and parallel isolated workers (`swarm`). Use native subagents (`Agent`, `invoke_subagent`, `spawn_agent`) only for same-vendor helper work.
+- **Delegation:** Use `bb thread spawn` + `bb thread wait <thread-id>` for cross-vendor seats, multi-model panels (`arena`, `interrogate`), and parallel isolated workers (`swarm`). Use native subagents (`Agent`, `invoke_subagent`, `spawn_agent`) only for same-vendor helper work.
 - **Model settings:** Read `~/.agents/pstack-models.md`. Every role uses `<provider>:<model>:<effort>` tuples.
-- **Transcripts:** Read thread history ONLY with `bb thread log`: `bb thread log --self --all` for the active thread and `bb thread log <thread-id> --all` for another thread (`bb thread list` / `bb thread search` to find IDs). Never open raw provider JSONL or session files on disk.
+- **Transcripts:** Read thread history ONLY with `bb thread log`: `bb thread log --self --all` for the active thread and `bb thread log <thread-id> --all` for another thread (`bb thread list --project <id>` / `bb thread search <query>` to find IDs; omit `--all` when passing `--limit <count>`). Never open raw provider JSONL or session files on disk.
 - **Control surfaces & browser:** Use **Cua (`cua-driver`)** for native desktop apps, **OpenCode Browse** (`browser` skill) for signed-in Helium tabs, and **BB headless browser (`bb browser-automation`)** for unauthenticated web QA/screenshots. Use **Executor** (`executor`) for all external connections.
 - **Questions:** Use your harness's structured question tool (`AskUserQuestion` / `ask_question`).
-- **Waiting & recurring loops:** Use `bb thread wait` to wait on spawned threads, `bb automation` for recurring checks, or a bounded wait script when watching CI/PR state.
+- **Waiting & recurring loops:** Use `bb thread wait <thread-id>` to wait on spawned threads, `bb automation` for recurring checks, or a bounded wait script when watching CI/PR state.
 - **Skill folders:** Shared user skills live in `~/.agents/skills/` (symlinked to `~/.claude/skills/`). Project skills live in `.bb/skills/` or `.agents/skills/`.
 
 ## Writing the reply

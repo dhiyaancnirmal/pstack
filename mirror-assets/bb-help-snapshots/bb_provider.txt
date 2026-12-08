@@ -1,0 +1,15 @@
+Usage: bb provider [options] [command]
+
+Manage providers and inspect their models
+
+Options:
+  -h, --help                      display help for command
+
+Commands:
+  list [options]                  List available providers
+  enable [options] <providerId>   Enable a provider and its supplying plugin if
+                                  needed
+  disable [options] <providerId>  Disable a provider without uninstalling its
+                                  CLI or disabling its plugin
+  models [options] [providerId]   List available models for a provider
+  help [command]                  display help for command

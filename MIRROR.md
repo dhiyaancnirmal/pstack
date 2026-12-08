@@ -50,6 +50,15 @@ Never copy Cursor's files onto `main` directly. That erases the edits.
    python3 mirror-assets/codex-policy.py
    ```
 
+   Then verify BB CLI contracts, single-source model rules, and sync parity:
+
+   ```bash
+   python3 mirror-assets/verify-contract.py --live --models-file ~/.agents/pstack-models.md
+   python3 -m unittest discover -s mirror-assets -p 'test_*.py' -v
+   ```
+
+   When the live `bb` CLI adds or changes flags, refresh the committed help snapshots with `python3 mirror-assets/verify-contract.py --update-snapshots`.
+
 4. Add a row to the top of `SYNC-LOG.md` with the date, the upstream version, and the result. Add one also when nothing changed upstream.
 
 5. Push both branches:

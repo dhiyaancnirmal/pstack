@@ -1,0 +1,24 @@
+Usage: bb thread log|messages [options] [id]
+
+Show thread event log
+
+Options:
+  --self             Target the current thread (from BB_THREAD_ID)
+  --json             Print machine-readable JSON output (alias for --format
+                     json)
+  --format <format>  Output format: json (raw events), minimal (compact
+                     timeline), verbose (expanded timeline) (default: "minimal")
+  --limit <count>    Maximum entries to print: events for json (oldest first,
+                     default 100); user-message turns for minimal/verbose
+                     (newest first, default 20, max 100)
+  --after-seq <seq>  Return events after this sequence number; json format only
+  --all              Print the whole thread by paging through every entry
+                     (cannot be combined with --limit)
+  --message <seq>    Print one message: the msg value of a message link or
+                     @thread:<id>#msg=<seq> mention
+  --context <count>  With --message, also print up to this many messages before
+                     and after it (0-20)
+  -h, --help         display help for command
+
+JSON (--json): [{id, seq, type, createdAt, threadId, scope, data}]    (bare array of raw events, oldest first; page with --after-seq <seq>); with --message: {message, before, after} of conversation rows
+Errors with --json: {"ok": false, "error": {code, message, hint?}} on stdout. Run `bb guide json` for every shape.

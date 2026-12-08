@@ -1,0 +1,14 @@
+Usage: bb thread wait [options] <id>
+
+Wait for a thread status or event (defaults to --status idle)
+
+Options:
+  --status <status>     Wait until the thread reaches this status
+  --event <type>        Wait until the thread log includes this event type
+  --timeout <duration>  Timeout as a number of seconds or a duration with a unit
+                        (500ms, 90s, 5m, 2h) (default: 1200s)
+  --json                Print machine-readable JSON output
+  -h, --help            display help for command
+
+JSON (--json): {threadId, matched: true, target}
+Errors with --json: {"ok": false, "error": {code, message, hint?}} on stdout. Run `bb guide json` for every shape.

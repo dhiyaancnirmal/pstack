@@ -1,0 +1,11 @@
+Usage: bb thread search [options] <query>
+
+Search threads and messages
+
+Options:
+  --limit <count>  Maximum results per group (1-50)
+  --json           Print machine-readable JSON output
+  -h, --help       display help for command
+
+JSON (--json): {active: {total, totalCapped, results}, archived: {total, totalCapped, results}}    (total counts matching threads up to 100; totalCapped is true when more match)
+Errors with --json: {"ok": false, "error": {code, message, hint?}} on stdout. Run `bb guide json` for every shape.
