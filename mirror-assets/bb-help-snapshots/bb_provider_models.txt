@@ -1,0 +1,16 @@
+Usage: bb provider models [options] [providerId]
+
+List available models for a provider
+
+Options:
+  --machine <id-or-name>    Machine whose providers should be used
+  --host <id-or-name>       Alias for --machine
+  --environment <id>        Environment whose machine providers should be used
+  --project <id>            Project whose checkout on the machine the provider
+                            reads its models and options from
+  --json                    Print machine-readable JSON output
+  --selected-model <model>  Discover reasoning for this model
+  -h, --help                display help for command
+
+JSON (--json): [{id, model, displayName, supportedReasoningEfforts, defaultReasoningEffort, supportedServiceTiers?, isDefault}]    (bare array)
+Errors with --json: {"ok": false, "error": {code, message, hint?}} on stdout. Run `bb guide json` for every shape.

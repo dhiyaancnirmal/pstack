@@ -1,0 +1,26 @@
+name: BB CLI & Parity Contract
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check Codex policy parity
+        run: python3 mirror-assets/codex-policy.py --check
+      - name: Check BB CLI & pstack parity contract
+        run: python3 mirror-assets/verify-contract.py
+      - name: Run contract test suite
+        run: python3 -m unittest discover -s mirror-assets -p 'test_*.py' -v
+      - name: Check shell script syntax
+        run: bash -n skills/poteto-mode/scripts/worktree-audit.sh skills/show-me-your-work/scripts/log.sh

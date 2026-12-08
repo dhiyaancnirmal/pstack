@@ -1,0 +1,15 @@
+Usage: bb provider list [options]
+
+List available providers
+
+Options:
+  --machine <id-or-name>  Machine whose providers should be used
+  --host <id-or-name>     Alias for --machine
+  --environment <id>      Environment whose machine providers should be used
+  --all                   Include disabled providers and providers whose plugins
+                          are disabled
+  --json                  Print machine-readable JSON output
+  -h, --help              display help for command
+
+JSON (--json): [{id, displayName, available, capabilities, reasoningLevels, serviceTiers}]    (bare array)
+Errors with --json: {"ok": false, "error": {code, message, hint?}} on stdout. Run `bb guide json` for every shape.

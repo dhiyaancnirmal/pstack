@@ -1,0 +1,18 @@
+{
+  "bb_version": "0.51.0",
+  "commands": [
+    "bb",
+    "bb automation",
+    "bb browser-automation",
+    "bb provider",
+    "bb provider list",
+    "bb provider models",
+    "bb thread",
+    "bb thread list",
+    "bb thread log",
+    "bb thread search",
+    "bb thread show",
+    "bb thread spawn",
+    "bb thread wait"
+  ]
+}

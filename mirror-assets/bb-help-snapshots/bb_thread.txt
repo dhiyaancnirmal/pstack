@@ -1,0 +1,50 @@
+Usage: bb thread [options] [command]
+
+Manage threads
+
+Options:
+  -h, --help                             display help for command
+
+Commands:
+  wait [options] <id>                    Wait for a thread status or event (defaults to --status idle)
+  spawn|create [options]                 Spawn a new thread; omitted execution flags use remembered project defaults, then the target provider catalog default
+  fork [options] <source-thread-id>      Fork a thread at its tip or a source event sequence
+  list [options]                         List threads
+  count [options]                        Count threads without listing them; excludes archived and hidden threads
+  context [options] [id]                 Show the latest recorded context window usage and available breakdown
+  export [options] [id]                  Save the thread and its full event history as a .jsonl.zst thread file
+  import [options] <file>                Import a thread file to bring back a deleted thread
+  commands [options] [id]                List the slash commands the thread's agent has advertised
+  options [options] [id]                 List the session options the thread's agent reports, or choose values applied on the thread's next turn
+  show|get [options] [id]                Show thread details and pull request status
+  log|messages [options] [id]            Show thread event log
+  output [options] [id]                  Get the final output of a thread
+  open [options] [id] [path]             Open a BB thread, optionally with a file in its panel
+  pane [options] <action> [id]           Control an open thread pane in connected BB apps
+  section                                Manage thread sections
+  search [options] <query>               Search threads and messages
+  history [options] <id>                 List a thread's prompt history
+  read [options] [id]                    Mark a thread read
+  unread [options] [id]                  Mark a thread unread
+  reorder-pinned [options] <id>          Move a pinned thread between adjacent pinned threads
+  queue                                  Manage queued thread messages
+  tabs                                   Inspect and update persisted thread panel tabs
+  update [options] [id]                  Update a thread
+  archive [options] [id]                 Archive a thread
+  unarchive [options] [id]               Unarchive a thread
+  restore-environment [options] [id]     Restore the workspace of a thread whose environment was destroyed, when its environment provider supports restoring
+  pin [options] [id]                     Pin a thread
+  unpin [options] [id]                   Unpin a thread
+  regenerate-title [options] [id]        Replace a thread's title with one generated from its task and latest messages
+  delete [options] <id>                  Delete a thread permanently
+  edit-message [options] [id]            Replace an accepted user message and rerun from that point
+  tell|message [options] <id> [message]  Send a follow-up message to a thread
+  retry [options] [id]                   Retry the failed turn on a thread
+  stop [options] [id]                    Stop work and release the loaded agent runtime
+  compact [options] [id]                 Request compaction of an idle or errored thread's context
+  clear [options] [id]                   Clear model context for an idle or failed thread
+  cancel-plan [options] [id]             Ask the provider to exit the active Plan mode
+  clear-goal [options] [id]              Ask the provider to clear the thread's Goal
+  interactions                           Inspect and resolve thread interactions
+  background-tasks                       List and stop the background commands and agents running in a thread
+  help [command]                         display help for command

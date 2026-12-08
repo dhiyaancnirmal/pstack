@@ -1,0 +1,27 @@
+bb automation — Inspect and manage automations (scheduled agent/script runs)
+
+Automations run agent prompts or server-side scripts on a schedule.
+
+Scripts run on the bb server host. New standard-project scripts use the
+project source on that host when one exists; Personal and projects without a
+server-host source run in the plugin's shared script storage directory.
+Existing scripts without a saved policy also run there. Select
+automation-storage, project, or an absolute server-host path with
+--working-directory. An unavailable selected directory fails the run.
+
+Usage:
+  bb automation
+  bb automation <command> [options]
+
+Commands:
+  bb automation list    List automations for a project or a target thread
+  bb automation create  Create an automation
+  bb automation show    Show automation details
+  bb automation update  Update automation configuration
+  bb automation pause   Pause an automation
+  bb automation resume  Resume an automation
+  bb automation run     Run an automation now
+  bb automation runs    List automation runs
+  bb automation delete  Delete an automation
+
+Run `bb automation <command> --help` for a command's arguments and options.

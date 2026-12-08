@@ -1,0 +1,24 @@
+Usage: bb thread list [options]
+
+List threads
+
+Options:
+  --project <id>          Filter by project ID (defaults to all projects)
+  --environment <id>      Filter by environment ID
+  --machine <id-or-name>  Filter by machine ID or active machine name
+  --host <id-or-name>     Alias for --machine
+  --parent-thread <id>    Filter by parent thread ID
+  --thread <id>           Show only this thread ID, leaving out unknown or
+                          deleted IDs (repeatable, up to 200) (default: [])
+  --section <id>          Filter by thread section ID
+  --unsectioned           Show only threads outside sections
+  --archived              Show only archived threads
+  --include-archived      Include archived threads
+  --include-hidden        Include hidden threads
+  --limit <n>             At most this many threads (default 200)
+  --offset <n>            Skip this many threads
+  --json                  Print machine-readable JSON output
+  -h, --help              display help for command
+
+JSON (--json): [{id, projectId, environmentId, providerId, title, status, parentThreadId, sectionId, visibility, archivedAt, pinnedAt, createdAt, updatedAt, activity}]    (bare array; title can be null)
+Errors with --json: {"ok": false, "error": {code, message, hint?}} on stdout. Run `bb guide json` for every shape.
