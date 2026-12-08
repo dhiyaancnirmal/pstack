@@ -14,18 +14,18 @@ Every candidate gets the same prompt, so the prompt is the contract.
 
 1. State the artifact each candidate is producing.
 2. Derive the rubric, 3-6 concrete gradeable criteria for what success looks like on *this* task. It is the picker's tool in Phase D. Candidates only see the task.
-3. Pick the runners from the `arena runners` line in `~/.agents/pstack-models.md` (symlinked to `~/.claude/rules/pstack-models.md`). Entries are BB `<provider>:<model>:<effort>` tuples (for design/UI tasks, use Claude only per `~/.agents/pstack-models.md`). Repeat one model when the work is generation-bound rather than judgment-sensitive.
+3. Pick the runners from the `arena runners` line in `~/.agents/pstack-models.md` (symlinked to `~/.claude/rules/pstack-models.md`). Entries are BB `<provider>:<model>:<effort>` tuples (for design/UI tasks, follow the `design, ui, animation` role and `## Routing rules` in `~/.agents/pstack-models.md`). Repeat one model when the work is generation-bound rather than judgment-sensitive.
 4. Give each candidate its own isolated output location (a BB managed git worktree or `/tmp/arena-<slug>/candidate-<n>/`), per the **separate-before-serializing-shared-state** principle skill.
 
 ## Phase B: Fan out
 
-Spawn all N candidates in parallel as BB threads via `bb thread spawn --provider <provider> --model <model> [--reasoning-level <effort>] [--machine <host>]` (omit `--reasoning-level` for providers like `acp-devin` that bake effort into the model ID). Use `dahj.cs.purdue.edu` / `soji.cs.purdue.edu` for isolated compute or `Macbook` / `doji` when local hardware/Helium/Executor is needed. Same-vendor arms may use native subagents when isolated. Pass each candidate the task, path to shared grounding, its own output path, and instructions to produce the artifact plus a short rationale naming considered/rejected alternatives. Await completion with `bb thread wait`.
+Spawn all N candidates in parallel as BB threads via `bb thread spawn --project <id> --provider <provider> --model <model> [--reasoning-level <effort>] [--machine <host>] --prompt-file <path>` (use `--prompt <text>` for short single-line prompts, and omit `--reasoning-level` for providers like `acp-devin` that bake effort into the model ID). Use `dahj.cs.purdue.edu` / `soji.cs.purdue.edu` for isolated compute or `Macbook` / `doji` when local hardware/Helium/Executor is needed. Same-vendor arms may use native subagents when isolated. Pass each candidate the task, path to shared grounding, its own output path, and instructions to produce the artifact plus a short rationale naming considered/rejected alternatives. Await completion with `bb thread wait <thread-id>`.
 
 If a candidate produces no output, proceed with N-1 and note the dropout.
 
 ## Phase C: Cross-judge
 
-After all Phase B candidates complete, spawn one judge from the `arena cross-judge pool` line in `~/.agents/pstack-models.md` via `bb thread spawn`. The judge is never from the parent's vendor, so pick the first entry from a different provider/vendor than the parent thread. While you read in Phase D, the judge scores each candidate by path label on each rubric criterion and recommends a base.
+After all Phase B candidates complete, spawn one judge from the `arena cross-judge pool` line in `~/.agents/pstack-models.md` via `bb thread spawn`. Prefer the first entry from a different provider/vendor than the parent thread; if `~/.agents/pstack-models.md` pins a single vendor, use that configured entry and note that the judge shared the parent's vendor. While you read in Phase D, the judge scores each candidate by path label on each rubric criterion and recommends a base.
 
 ## Phase D: Pick a base
 

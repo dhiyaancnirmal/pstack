@@ -47,39 +47,35 @@ origin/*) git fetch origin "+refs/heads/${base#origin/}:refs/remotes/$base" --qu
 esac
 git rev-parse --verify --quiet "$base^{commit}" >/dev/null 2>&1 || { echo "error: base ref not found: $base" >&2; exit 1; }
 
-# GNU coreutils (Linux, Homebrew gnubin) reads `stat -f` as file system status
-# and `date -r` as a file, so pick the stat and date flags once.
-if stat -c %Y / >/dev/null 2>&1; then
-	stat_fmt=(-c '%Y %n'); fmt_day() { date -d "@$1" '+%Y-%m-%d'; }
+# GNU coreutils date uses -d @<epoch>; BSD/macOS date uses -r <epoch>.
+if date -d "@0" '+%Y-%m-%d' >/dev/null 2>&1; then
+	fmt_day() { date -d "@$1" '+%Y-%m-%d'; }
 else
-	stat_fmt=(-f '%m %N'); fmt_day() { date -r "$1" '+%Y-%m-%d'; }
+	fmt_day() { date -r "$1" '+%Y-%m-%d'; }
 fi
 
-# PR state by branch, fetched once as [{number, state, head}] with a lowercase
-# state. Origin when its CLI can read this repo's PRs, otherwise gh. Empty when
-# neither can.
+# PR state by branch and BB thread metadata, fetched once. Empty arrays when
+# the corresponding CLI or jq is unavailable.
 prs=$(mktemp)
-if command -v origin >/dev/null 2>&1 \
-	&& raw=$(origin pr list --author "@me" --state all --limit 1000 \
-		--json number,status,headRef 2>/dev/null); then
-	printf '%s' "$raw" | jq '[.[] | {number, state: .status, head: .headRef}]' > "$prs" 2>/dev/null
-elif raw=$(gh pr list --author "@me" --state all --limit 1000 \
-	--json number,state,headRefName 2>/dev/null); then
-	printf '%s' "$raw" | jq '[.[] | {number, state: (.state | ascii_downcase), head: .headRefName}]' > "$prs" 2>/dev/null
+threads=$(mktemp)
+trap 'rm -f "$prs" "$threads"' EXIT
+if command -v jq >/dev/null 2>&1; then
+	if command -v origin >/dev/null 2>&1 \
+		&& raw=$(origin pr list --author "@me" --state all --limit 1000 \
+			--json number,status,headRef 2>/dev/null); then
+		printf '%s' "$raw" | jq '[.[] | {number, state: .status, head: .headRef}]' > "$prs" 2>/dev/null
+	elif command -v gh >/dev/null 2>&1 \
+		&& raw=$(gh pr list --author "@me" --state all --limit 1000 \
+			--json number,state,headRefName 2>/dev/null); then
+		printf '%s' "$raw" | jq '[.[] | {number, state: (.state | ascii_downcase), head: .headRefName}]' > "$prs" 2>/dev/null
+	fi
+	if command -v bb >/dev/null 2>&1 \
+		&& raw=$(bb thread list --include-archived --include-hidden --limit 1000 --json 2>/dev/null); then
+		printf '%s' "$raw" | jq 'if type == "array" then . else [] end' > "$threads" 2>/dev/null
+	fi
 fi
 [ -s "$prs" ] || echo "[]" > "$prs"
-
-# Chat transcript dirs for a path, per harness: Cursor, Claude Code, Pi.
-# Codex and OpenCode don't group sessions by project, so they aren't searched.
-slash_slug() { printf '%s' "$1" | sed 's#^/##; s#/#-#g'; }
-claude_slug() { printf '%s' "$1" | sed 's#[^A-Za-z0-9]#-#g'; }
-transcript_dirs() {
-	for d in "$HOME/.cursor/projects/$(slash_slug "$1")/agent-transcripts" \
-		"$HOME/.claude/projects/$(claude_slug "$1")" \
-		"$HOME/.pi/agent/sessions/--$(slash_slug "$1")--"; do
-		[ -d "$d" ] && printf '%s\n' "$d"
-	done
-}
+[ -s "$threads" ] || echo "[]" > "$threads"
 now=$(date +%s)
 
 echo "# base: $base"
@@ -116,18 +112,36 @@ git worktree list --porcelain | awk '/^worktree /{print $2}' | while read -r wt;
 		'.[] | select(.head==$b) | "#\(.number)/\(.state)"' "$prs" 2>/dev/null | head -1)
 	[ -z "$pr" ] && pr="-"
 
-	# Most recent chat whose transcript operated in this worktree. Match path
-	# followed by "/" or a quote so glint-482 does not match glint-482-r37.
-	# Search the main repo's transcript dirs and the worktree's own.
-	last="-"; last_ts=0
-	dirs=$( { transcript_dirs "$main_wt"; transcript_dirs "$wt"; } | sort -u)
-	if [ -n "$dirs" ]; then
-		f=$(printf '%s\n' "$dirs" | tr '\n' '\0' | xargs -0 rg -l -e "${wt}/" -e "${wt}\"" 2>/dev/null \
-			| xargs stat "${stat_fmt[@]}" 2>/dev/null | sort -rn | head -1)
-		if [ -n "$f" ]; then last_ts=$(echo "$f" | awk '{print $1}')
-			last=$(fmt_day "$last_ts" 2>/dev/null); fi
+	# Most recent BB thread whose environmentPath matches this worktree (never
+	# reads raw provider JSONL/session files on disk). Match exact path or a
+	# trailing "/" so glint-482 does not match glint-482-r37.
+	last="-"; last_ts=0; pinned="no"
+	if command -v jq >/dev/null 2>&1; then
+		chat_info=$(jq -r --arg wt "${wt%/}" '
+			def to_epoch:
+				if type == "number" then (if . >= 100000000000 then (. / 1000 | floor) else floor end)
+				elif type == "string" then (try fromdateiso8601 catch 0)
+				else 0 end;
+			[.[] | select(
+				(.environmentPath // "" | sub("/+$"; "")) as $p
+				| ($p == $wt) or ($p | startswith($wt + "/"))
+			)]
+			| if length == 0 then "0\tno"
+			  else
+			    (([.[].updatedAt | to_epoch] | max) // 0 | tostring)
+			    + "\t"
+			    + (if any(.[]; (.archivedAt == null) and (.pinnedAt != null)) then "yes" else "no" end)
+			  end
+		' "$threads" 2>/dev/null)
+		if [ -n "$chat_info" ]; then
+			last_ts=${chat_info%%	*}
+			pinned=${chat_info#*	}
+			if [ "$last_ts" -gt 0 ] 2>/dev/null; then
+				last=$(fmt_day "$last_ts" 2>/dev/null || echo "-")
+			fi
+		fi
 	fi
-	recent=$([ "$last_ts" -gt 0 ] 2>/dev/null && [ $(( (now - last_ts) / 86400 )) -le 4 ] && echo yes || echo no)
+	recent=$( { [ "$pinned" = "yes" ] || { [ "$last_ts" -gt 0 ] 2>/dev/null && [ $(( (now - last_ts) / 86400 )) -le 4 ]; }; } && echo yes || echo no)
 
 	case "$dirty" in wip:*) bucket=hold-wip ;; *)
 		case "$pr" in */open|*/draft) bucket=hold-open-pr ;; *)
@@ -140,5 +154,3 @@ git worktree list --porcelain | awk '/^worktree /{print $2}' | while read -r wt;
 	printf "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n" \
 		"$size" "$age" "$merged" "$dirty" "$remote" "$pr" "$last" "$bucket" "$wt"
 done | sort -t$'\t' -k1,1 -rh
-
-rm -f "$prs"

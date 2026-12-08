@@ -64,7 +64,7 @@ Correct the log, not the story. The audit never edits or removes a row, even an 
 
 ## Cross-model review of the trail
 
-Before handing back, spawn a cross-vendor BB reviewer thread (`bb thread spawn`, picking another vendor from `interrogate reviewers` in `~/.agents/pstack-models.md`). Self-review is not a substitute. The reviewer reads the audit trail and the run's BB thread log (`bb thread log`), then flags what the user should pay attention to. Not a redo of the work, a scan for what's suboptimal or risky.
+Before handing back, spawn a cross-vendor BB reviewer thread (`bb thread spawn`, picking another vendor from `interrogate reviewers` in `~/.agents/pstack-models.md` when available; if `~/.agents/pstack-models.md` pins a single vendor, use that configured entry and note it). Self-review is not a substitute. The reviewer reads the audit trail and the run's BB thread log (`bb thread log <thread-id> --all`), then flags what the user should pay attention to. Not a redo of the work, a scan for what's suboptimal or risky.
 
 - Decisions logged with weak or absent evidence.
 - Verification steps skipped or claimed without proof in the transcript.

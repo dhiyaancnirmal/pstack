@@ -11,7 +11,7 @@ Write pstack's model routing table to `~/.agents/pstack-models.md` and ensure `~
 
 ### 1. Detect available BB providers and models
 
-Run `bb provider list` and `bb provider models <provider-id>` for each enabled provider (`claude-code`, `acp-antigravity`, `codex`, `acp-devin`). Never write a `<provider>:<model>:<effort>` tuple you have not verified in BB's catalog.
+Run `bb provider list [--machine <host>]` and `bb provider models <provider-id> [--machine <host>]` for each enabled provider (`claude-code`, `acp-antigravity`, `codex`, `acp-devin`). Never write a `<provider>:<model>:<effort>` tuple you have not verified in BB's catalog.
 
 ### 2. Load current state
 
@@ -27,12 +27,13 @@ Show the current per-role `<provider>:<model>:<effort>` table:
 - `hillclimb`
 - `judgment and prose`
 - `design, ui, animation`
+- `qa`
 - `swarm workers`
 - `arena runners` (comma-separated list; one BB thread spawns per seat)
-- `arena cross-judge pool` (ordered preference list; Arena picks the first entry from a different vendor than the parent)
+- `arena cross-judge pool` (ordered preference list; Arena picks the first entry from a different vendor than the parent when available)
 - `interrogate reviewers` (comma-separated list; one BB thread spawns per adversary)
 
-Use your structured question tool (`AskUserQuestion` / `ask_question`) to confirm which roles or efforts to change. Never enable `max` effort, Fable, or Astra unless the user explicitly asks for them.
+Use your structured question tool (`AskUserQuestion` / `ask_question`) to confirm which roles or efforts to change. Honor the hard caps in `~/.agents/pstack-models.md`: never enable `max` reasoning effort or capped models listed under `## Routing rules` unless the user explicitly asks for them.
 
 ### 4. Write and propagate
 
